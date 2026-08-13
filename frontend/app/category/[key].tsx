@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import {
   StyleSheet,
   Text,
@@ -7,6 +7,8 @@ import {
   FlatList,
   RefreshControl,
   ActivityIndicator,
+  TextInput,
+  ScrollView,
 } from "react-native";
 import { Image } from "expo-image";
 import { useRouter, useLocalSearchParams } from "expo-router";
@@ -44,6 +46,30 @@ export default function CardList() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [search, setSearch] = useState("");
+  const [sortMode, setSortMode] = useState<"new" | "asc" | "desc">("new");
+
+  const displayed = useMemo(() => {
+    let arr = cards;
+    const q = search.trim().toLowerCase();
+    if (q) {
+      arr = arr.filter(
+        (c) =>
+          c.name.toLowerCase().includes(q) ||
+          (c.element || "").toLowerCase().includes(q) ||
+          (c.rarity || "").toLowerCase().includes(q)
+      );
+    }
+    if (sortMode === "asc") arr = [...arr].sort((a, b) => a.price - b.price);
+    else if (sortMode === "desc") arr = [...arr].sort((a, b) => b.price - a.price);
+    return arr;
+  }, [cards, search, sortMode]);
+
+  const sortOptions: { key: "new" | "asc" | "desc"; label: string; icon: any }[] = [
+    { key: "new", label: "Terbaru", icon: "time-outline" },
+    { key: "asc", label: "Termurah", icon: "arrow-up" },
+    { key: "desc", label: "Termahal", icon: "arrow-down" },
+  ];
 
   const load = useCallback(async () => {
     try {
@@ -74,7 +100,11 @@ export default function CardList() {
 
   const renderItem = ({ item, index }: { item: Card; index: number }) => (
     <Animated.View entering={FadeInDown.delay(index * 60).springify()} style={styles.cardWrap}>
-      <View style={styles.card} testID={`product-card-${item.id}`}>
+      <Pressable
+        style={styles.card}
+        testID={`product-card-${item.id}`}
+        onPress={() => router.push(`/card/${item.id}`)}
+      >
         <View style={styles.imageBox}>
           {item.image_url ? (
             <Image source={{ uri: imageUrl(item.image_url) }} style={styles.image} contentFit="cover" transition={200} />
@@ -108,7 +138,7 @@ export default function CardList() {
             </Pressable>
           </View>
         </View>
-      </View>
+      </Pressable>
     </Animated.View>
   );
 
@@ -133,6 +163,47 @@ export default function CardList() {
         </Pressable>
       </View>
 
+      {/* Search + sort (sticky) */}
+      <View style={styles.filterBar}>
+        <View style={styles.searchBox}>
+          <Ionicons name="search" size={18} color={colors.muted} />
+          <TextInput
+            testID="search-input"
+            style={styles.searchInput}
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Cari kartu..."
+            placeholderTextColor={colors.muted}
+            returnKeyType="search"
+          />
+          {search.length > 0 && (
+            <Pressable testID="clear-search" onPress={() => setSearch("")}>
+              <Ionicons name="close-circle" size={18} color={colors.muted} />
+            </Pressable>
+          )}
+        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.sortRow}
+        >
+          {sortOptions.map((opt) => {
+            const active = sortMode === opt.key;
+            return (
+              <Pressable
+                key={opt.key}
+                testID={`sort-${opt.key}`}
+                style={[styles.sortChip, active && styles.sortChipActive]}
+                onPress={() => setSortMode(opt.key)}
+              >
+                <Ionicons name={opt.icon} size={14} color={active ? "#fff" : colors.onSurface} />
+                <Text style={[styles.sortChipText, active && styles.sortChipTextActive]}>{opt.label}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={colors.brand} />
@@ -147,20 +218,23 @@ export default function CardList() {
         </View>
       ) : (
         <FlatList
-          data={cards}
+          data={displayed}
           keyExtractor={(i) => i.id}
           renderItem={renderItem}
           numColumns={2}
           columnWrapperStyle={{ gap: spacing.md }}
           contentContainerStyle={[styles.list, { paddingBottom: count > 0 ? 120 : spacing["3xl"] }]}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.brand} />
           }
           ListEmptyComponent={
             <View style={styles.center}>
               <Ionicons name="albums-outline" size={48} color={colors.muted} />
-              <Text style={styles.emptyText}>Belum ada kartu di kategori ini.</Text>
+              <Text style={styles.emptyText}>
+                {search ? "Kartu tidak ditemukan." : "Belum ada kartu di kategori ini."}
+              </Text>
             </View>
           }
         />
@@ -199,6 +273,43 @@ const styles = StyleSheet.create({
   headerCenter: { flex: 1 },
   headerTitle: { fontFamily: fonts.displayBold, fontSize: 22, color: colors.onSurface },
   headerSub: { fontFamily: fonts.regular, fontSize: 12, color: colors.muted },
+  filterBar: {
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.divider,
+    gap: spacing.sm,
+  },
+  searchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.lg,
+    height: 44,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  searchInput: { flex: 1, fontFamily: fonts.regular, fontSize: 15, color: colors.onSurface, paddingVertical: 0 },
+  sortRow: { gap: spacing.sm, paddingRight: spacing.lg },
+  sortChip: {
+    flexShrink: 0,
+    height: 36,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  sortChipActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  sortChipText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.onSurface },
+  sortChipTextActive: { color: "#fff" },
   iconBtn: {
     width: 44,
     height: 44,

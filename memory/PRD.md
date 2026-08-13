@@ -31,13 +31,17 @@ Build a mobile app for selling Pokemon cards with 5 screens: (1) Welcome + "Buy 
 ## Credentials
 - Admin password: `pokeshop2024` (backend `.env` ADMIN_PASSWORD).
 
+## Implemented (2026-08-13, iteration 2)
+- Order History tab in Admin (GET /api/orders) showing buyer, address, items, total, date.
+- Card Detail screen (`/card/[id]`) with hero image, spec grid, description, add-to-cart.
+- Search bar + price sort (Terbaru/Termurah/Termahal) in card list.
+- Category management in Admin (add with optional image upload + delete).
+- Tested: backend 23/23 pytest, frontend end-to-end — all pass.
+
 ## Backlog (prioritized)
-- P1: Order history view inside Admin panel (endpoint exists: GET /api/orders).
-- P1: Add/manage categories from Admin UI (backend endpoints exist).
-- P2: Card detail screen with full description/element breakdown.
-- P2: Search & sort within category.
-- P2: Multiple images per card / zoom.
+- P2: Multiple images per card / image zoom on detail.
+- P2: Order status update (pending → dikirim → selesai) in Admin.
+- P2: Featured/promo cards on welcome screen.
 
 ## Next Tasks
-- Surface order list in Admin.
-- Category management UI.
+- Optional: address cosmetic RN-web console warnings (shadow.* → boxShadow).

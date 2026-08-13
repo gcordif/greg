@@ -66,6 +66,12 @@ async function adminHeaders() {
 }
 
 export const adminApi = {
+  getOrders: async () =>
+    request("/api/orders", { headers: await adminHeaders() }),
+  createCategory: async (payload: any) =>
+    request("/api/categories", { method: "POST", headers: await adminHeaders(), body: JSON.stringify(payload) }),
+  deleteCategory: async (id: string) =>
+    request(`/api/categories/${id}`, { method: "DELETE", headers: await adminHeaders() }),
   createCard: async (payload: any) =>
     request("/api/cards", { method: "POST", headers: await adminHeaders(), body: JSON.stringify(payload) }),
   updateCard: async (id: string, payload: any) =>

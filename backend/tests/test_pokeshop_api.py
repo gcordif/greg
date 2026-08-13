@@ -218,3 +218,104 @@ class TestImageUpload:
             g = requests.get(f"{BASE_URL}{d['image_url']}")
             assert g.status_code == 200
             assert g.headers.get("Content-Type", "").startswith("image/")
+
+
+
+# ------------------ Iteration 2: Orders admin listing ------------------
+class TestOrdersAdmin:
+    def test_list_orders_without_admin_returns_401(self, api_client):
+        r = api_client.get(f"{BASE_URL}/api/orders")
+        assert r.status_code == 401
+
+    def test_list_orders_with_admin_returns_list_with_shape(self, api_client, admin_headers):
+        # Ensure at least one order exists
+        payload = {
+            "buyer_name": "TEST_OrderShape",
+            "buyer_phone": "081200000001",
+            "shipping_address": "Jl. Test No. 42",
+            "note": "shape check",
+            "items": [
+                {"card_id": None, "name": "Pikachu", "price": 120000, "quantity": 1},
+            ],
+        }
+        c = api_client.post(f"{BASE_URL}/api/orders", json=payload)
+        assert c.status_code == 200
+
+        r = api_client.get(f"{BASE_URL}/api/orders", headers=admin_headers)
+        assert r.status_code == 200
+        orders = r.json()
+        assert isinstance(orders, list) and len(orders) >= 1
+        o = next((x for x in orders if x.get("buyer_name") == "TEST_OrderShape"), orders[0])
+        for field in ("id", "buyer_name", "buyer_phone", "shipping_address",
+                      "items", "total", "created_at"):
+            assert field in o, f"Missing field {field} in order"
+        assert "_id" not in o
+        assert isinstance(o["items"], list) and len(o["items"]) >= 1
+        it = o["items"][0]
+        for f in ("name", "price", "quantity"):
+            assert f in it
+
+
+# ------------------ Iteration 2: Category CRUD ------------------
+class TestCategoryAdmin:
+    created_id = None
+    created_key = None
+
+    def test_create_category_without_admin_returns_401(self, api_client):
+        r = api_client.post(f"{BASE_URL}/api/categories", json={"key": "test_unauth", "name": "TEST_Unauth"})
+        assert r.status_code == 401
+
+    def test_create_category_with_admin(self, api_client, admin_headers):
+        import time
+        key = f"test-cat-{int(time.time())}"
+        r = api_client.post(f"{BASE_URL}/api/categories", json={
+            "key": key,
+            "name": "TEST_Category",
+            "order": 99,
+        }, headers=admin_headers)
+        assert r.status_code == 200
+        d = r.json()
+        assert d["key"] == key
+        assert d["name"] == "TEST_Category"
+        assert "id" in d and "_id" not in d
+        TestCategoryAdmin.created_id = d["id"]
+        TestCategoryAdmin.created_key = key
+
+        # Verify persistence via GET /api/categories
+        listing = api_client.get(f"{BASE_URL}/api/categories").json()
+        assert any(c["key"] == key for c in listing)
+
+    def test_delete_category_without_admin_returns_401(self, api_client):
+        assert TestCategoryAdmin.created_id
+        r = api_client.delete(f"{BASE_URL}/api/categories/{TestCategoryAdmin.created_id}")
+        assert r.status_code == 401
+
+    def test_delete_category_with_admin(self, api_client, admin_headers):
+        assert TestCategoryAdmin.created_id
+        r = api_client.delete(
+            f"{BASE_URL}/api/categories/{TestCategoryAdmin.created_id}",
+            headers=admin_headers,
+        )
+        assert r.status_code == 200
+
+        listing = api_client.get(f"{BASE_URL}/api/categories").json()
+        assert all(c["key"] != TestCategoryAdmin.created_key for c in listing)
+
+
+# ------------------ Iteration 2: GET single card ------------------
+class TestGetSingleCard:
+    def test_get_card_by_id_returns_all_detail_fields(self, api_client):
+        cards = api_client.get(f"{BASE_URL}/api/cards").json()
+        assert len(cards) >= 1
+        cid = cards[0]["id"]
+        r = api_client.get(f"{BASE_URL}/api/cards/{cid}")
+        assert r.status_code == 200
+        d = r.json()
+        for f in ("id", "name", "category", "price", "stock"):
+            assert f in d, f"Missing field {f}"
+        assert "_id" not in d
+
+    def test_get_card_by_invalid_id_returns_404(self, api_client):
+        # Use a syntactically valid ObjectId that shouldn't exist
+        r = api_client.get(f"{BASE_URL}/api/cards/507f1f77bcf86cd799439011")
+        assert r.status_code == 404

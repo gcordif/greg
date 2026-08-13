@@ -9,6 +9,7 @@ import {
   FlatList,
   Modal,
   Linking,
+  ScrollView,
 } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -34,7 +35,7 @@ type Card = {
   image_path?: string;
   image_url?: string;
 };
-type Category = { id: string; key: string; name: string };
+type Category = { id: string; key: string; name: string; image_url?: string };
 
 const emptyForm = {
   name: "",
@@ -60,8 +61,15 @@ export default function Admin() {
 
   const [cards, setCards] = useState<Card[]>([]);
   const [cats, setCats] = useState<Category[]>([]);
+  const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState<"cards" | "settings">("cards");
+  const [tab, setTab] = useState<"cards" | "orders" | "categories" | "settings">("cards");
+
+  // category add
+  const [newCatName, setNewCatName] = useState("");
+  const [newCatImagePath, setNewCatImagePath] = useState("");
+  const [catUploading, setCatUploading] = useState(false);
+  const [addingCat, setAddingCat] = useState(false);
 
   // form modal
   const [formVisible, setFormVisible] = useState(false);
@@ -94,9 +102,15 @@ export default function Admin() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [c, cat, settings] = await Promise.all([api.getCards(), api.getCategories(), api.getSettings()]);
+      const [c, cat, settings, ords] = await Promise.all([
+        api.getCards(),
+        api.getCategories(),
+        api.getSettings(),
+        adminApi.getOrders(),
+      ]);
       setCards(c);
       setCats(cat);
+      setOrders(ords);
       setWaNumber(settings.whatsapp_number || "");
       setStoreName(settings.store_name || "");
       setStoreNote(settings.store_note || "");
@@ -249,6 +263,72 @@ export default function Admin() {
     }
   };
 
+  // ---- Categories ----
+  const slugify = (s: string) =>
+    s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || `cat-${Date.now()}`;
+
+  const pickCategoryImage = async () => {
+    const perm = await ImagePicker.getMediaLibraryPermissionsAsync();
+    let status = perm.status;
+    if (status !== "granted") {
+      if (!perm.canAskAgain) {
+        show("Izin galeri diblokir. Buka Pengaturan untuk mengizinkan.", "error");
+        Linking.openSettings();
+        return;
+      }
+      const req = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      status = req.status;
+      if (status !== "granted") {
+        show("Butuh izin galeri untuk memilih gambar", "error");
+        return;
+      }
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7, allowsEditing: true });
+    if (result.canceled || !result.assets?.length) return;
+    const asset = result.assets[0];
+    setCatUploading(true);
+    try {
+      const res = await adminApi.uploadImage(asset.uri, asset.fileName || `cat-${Date.now()}.jpg`, asset.mimeType || "image/jpeg");
+      setNewCatImagePath(res.image_path);
+      show("Gambar kategori diunggah", "success");
+    } catch (e: any) {
+      show(e.message || "Upload gagal", "error");
+    } finally {
+      setCatUploading(false);
+    }
+  };
+
+  const addCategory = async () => {
+    if (!newCatName.trim()) return show("Nama kategori wajib diisi", "error");
+    setAddingCat(true);
+    try {
+      await adminApi.createCategory({
+        key: slugify(newCatName),
+        name: newCatName.trim(),
+        image_url: newCatImagePath ? `/api/files/${newCatImagePath}` : null,
+        order: cats.length + 1,
+      });
+      setNewCatName("");
+      setNewCatImagePath("");
+      show("Kategori ditambahkan", "success");
+      loadData();
+    } catch (e: any) {
+      show(e.message || "Gagal menambah kategori", "error");
+    } finally {
+      setAddingCat(false);
+    }
+  };
+
+  const removeCategory = async (cat: Category) => {
+    try {
+      await adminApi.deleteCategory(cat.id);
+      setCats((prev) => prev.filter((c) => c.id !== cat.id));
+      show("Kategori dihapus", "success");
+    } catch (e: any) {
+      show(e.message || "Gagal menghapus", "error");
+    }
+  };
+
   // ---------- Render ----------
   if (checking) {
     return (
@@ -312,14 +392,28 @@ export default function Admin() {
       </View>
 
       {/* Tabs */}
-      <View style={styles.tabRow}>
-        <Pressable testID="tab-cards" style={[styles.tab, tab === "cards" && styles.tabActive]} onPress={() => setTab("cards")}>
-          <Text style={[styles.tabText, tab === "cards" && styles.tabTextActive]}>Kartu</Text>
-        </Pressable>
-        <Pressable testID="tab-settings" style={[styles.tab, tab === "settings" && styles.tabActive]} onPress={() => setTab("settings")}>
-          <Text style={[styles.tabText, tab === "settings" && styles.tabTextActive]}>Pengaturan</Text>
-        </Pressable>
-      </View>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.tabScroll}
+        contentContainerStyle={styles.tabRow}
+      >
+        {[
+          { key: "cards", label: "Kartu" },
+          { key: "orders", label: "Pesanan" },
+          { key: "categories", label: "Kategori" },
+          { key: "settings", label: "Setelan" },
+        ].map((t) => (
+          <Pressable
+            key={t.key}
+            testID={`tab-${t.key}`}
+            style={[styles.tab, tab === t.key && styles.tabActive]}
+            onPress={() => setTab(t.key as any)}
+          >
+            <Text style={[styles.tabText, tab === t.key && styles.tabTextActive]}>{t.label}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
 
       {tab === "cards" ? (
         loading ? (
@@ -362,6 +456,89 @@ export default function Admin() {
             }
           />
         )
+      ) : tab === "orders" ? (
+        loading ? (
+          <View style={styles.center}>
+            <ActivityIndicator size="large" color={colors.brand} />
+          </View>
+        ) : (
+          <FlatList
+            data={orders}
+            keyExtractor={(i) => i.id}
+            contentContainerStyle={styles.list}
+            showsVerticalScrollIndicator={false}
+            renderItem={({ item }) => (
+              <View style={styles.orderCard} testID={`order-${item.id}`}>
+                <View style={styles.orderTop}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.orderName}>{item.buyer_name}</Text>
+                    <Text style={styles.orderMeta}>{item.buyer_phone}</Text>
+                  </View>
+                  <Text style={styles.orderTotal}>{formatRupiah(item.total || 0)}</Text>
+                </View>
+                <View style={styles.orderAddrRow}>
+                  <Ionicons name="location-outline" size={14} color={colors.muted} />
+                  <Text style={styles.orderAddr}>{item.shipping_address}</Text>
+                </View>
+                <View style={styles.orderItems}>
+                  {(item.items || []).map((it: any, i: number) => (
+                    <Text key={i} style={styles.orderItemText}>• {it.name} x{it.quantity}</Text>
+                  ))}
+                </View>
+                {!!item.note && <Text style={styles.orderNote}>Catatan: {item.note}</Text>}
+                <Text style={styles.orderDate}>{new Date(item.created_at).toLocaleString("id-ID")}</Text>
+              </View>
+            )}
+            ListEmptyComponent={
+              <View style={styles.center}>
+                <Ionicons name="receipt-outline" size={44} color={colors.muted} />
+                <Text style={styles.emptyText}>Belum ada pesanan masuk.</Text>
+              </View>
+            }
+          />
+        )
+      ) : tab === "categories" ? (
+        <KeyboardAwareScrollView contentContainerStyle={styles.list} bottomOffset={40} showsVerticalScrollIndicator={false}>
+          <View style={styles.settingsCard}>
+            <Text style={styles.label}>Tambah Kategori Baru</Text>
+            <Pressable testID="pick-cat-image" style={styles.catImagePicker} onPress={pickCategoryImage} disabled={catUploading}>
+              {catUploading ? (
+                <ActivityIndicator color={colors.brand} />
+              ) : newCatImagePath ? (
+                <Image source={{ uri: imageUrl(`/api/files/${newCatImagePath}`) }} style={styles.pickedImage} contentFit="cover" />
+              ) : (
+                <View style={styles.imagePlaceholder}>
+                  <Ionicons name="image-outline" size={26} color={colors.brand} />
+                  <Text style={styles.imagePlaceholderText}>Gambar kategori (opsional)</Text>
+                </View>
+              )}
+            </Pressable>
+            <FormField label="Nama Kategori" testID="new-cat-name" value={newCatName} onChangeText={setNewCatName} placeholder="Contoh: Special" />
+            <Pressable testID="add-category-button" disabled={addingCat} style={({ pressed }) => [styles.saveBtn, pressed && styles.pressed, addingCat && { opacity: 0.7 }]} onPress={addCategory}>
+              {addingCat ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveBtnText}>Tambah Kategori</Text>}
+            </Pressable>
+          </View>
+
+          <Text style={[styles.label, { marginTop: spacing.md }]}>Kategori Saat Ini</Text>
+          {cats.map((cat) => (
+            <View key={cat.id} style={styles.catRow} testID={`cat-row-${cat.key}`}>
+              <View style={styles.catThumb}>
+                {cat.image_url ? (
+                  <Image source={{ uri: imageUrl(cat.image_url) }} style={styles.adminThumbImg} contentFit="cover" />
+                ) : (
+                  <Ionicons name="albums" size={20} color={colors.brand} />
+                )}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.adminName}>{cat.name}</Text>
+                <Text style={styles.adminMeta}>{cat.key}</Text>
+              </View>
+              <Pressable testID={`delete-cat-${cat.key}`} style={styles.deleteBtn} onPress={() => removeCategory(cat)}>
+                <Ionicons name="trash-outline" size={20} color={colors.error} />
+              </Pressable>
+            </View>
+          ))}
+        </KeyboardAwareScrollView>
       ) : (
         <KeyboardAwareScrollView contentContainerStyle={styles.list} bottomOffset={40} showsVerticalScrollIndicator={false}>
           <View style={styles.settingsCard}>
@@ -496,8 +673,9 @@ const styles = StyleSheet.create({
   loginBtn: { width: "100%", backgroundColor: colors.brand, paddingVertical: spacing.lg, borderRadius: radius.pill, alignItems: "center", ...shadow.card },
   loginBtnText: { color: "#fff", fontFamily: fonts.displaySemi, fontSize: 17 },
   pressed: { transform: [{ scale: 0.98 }] },
-  tabRow: { flexDirection: "row", padding: spacing.md, gap: spacing.sm },
-  tab: { flex: 1, paddingVertical: spacing.md, borderRadius: radius.pill, alignItems: "center", backgroundColor: colors.surfaceSecondary, borderWidth: 1, borderColor: colors.border },
+  tabScroll: { flexGrow: 0, flexShrink: 0 },
+  tabRow: { flexDirection: "row", paddingHorizontal: spacing.md, paddingVertical: spacing.md, gap: spacing.sm },
+  tab: { flexShrink: 0, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderRadius: radius.pill, alignItems: "center", backgroundColor: colors.surfaceSecondary, borderWidth: 1, borderColor: colors.border },
   tabActive: { backgroundColor: colors.surfaceInverse, borderColor: colors.surfaceInverse },
   tabText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.muted },
   tabTextActive: { color: "#fff" },
@@ -535,4 +713,18 @@ const styles = StyleSheet.create({
   chipText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.onSurface },
   chipTextActive: { color: "#fff" },
   row2: { flexDirection: "row", gap: spacing.md },
+  orderCard: { backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.sm, ...shadow.soft },
+  orderTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  orderName: { fontFamily: fonts.displaySemi, fontSize: 16, color: colors.onSurface },
+  orderMeta: { fontFamily: fonts.regular, fontSize: 13, color: colors.muted, marginTop: 2 },
+  orderTotal: { fontFamily: fonts.displayBold, fontSize: 17, color: colors.brand },
+  orderAddrRow: { flexDirection: "row", alignItems: "flex-start", gap: spacing.xs },
+  orderAddr: { flex: 1, fontFamily: fonts.regular, fontSize: 13, color: colors.onSurface, lineHeight: 19 },
+  orderItems: { gap: 2, backgroundColor: colors.surfaceTertiary, borderRadius: radius.md, padding: spacing.md },
+  orderItemText: { fontFamily: fonts.medium, fontSize: 13, color: colors.onSurface },
+  orderNote: { fontFamily: fonts.regular, fontSize: 12, color: colors.muted, fontStyle: "italic" },
+  orderDate: { fontFamily: fonts.regular, fontSize: 11, color: colors.muted },
+  catImagePicker: { height: 120, borderRadius: radius.md, backgroundColor: colors.surfaceTertiary, borderWidth: 2, borderColor: colors.brandTertiary, borderStyle: "dashed", alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  catRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, padding: spacing.md, ...shadow.soft },
+  catThumb: { width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.surfaceTertiary, alignItems: "center", justifyContent: "center", overflow: "hidden" },
 });
