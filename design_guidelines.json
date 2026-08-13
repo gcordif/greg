@@ -1,0 +1,142 @@
+{
+  "app_name": "G Pokeshop",
+  "personality": "4 Tactile / Playful",
+  "personality_one_liner": "A vibrant, touchable, and playful collectibles experience celebrating the joy of Pokémon.",
+  "color": {
+    "surface": "#FAF8F5", 
+    "onSurface": "#1A1A1A",
+    "surfaceSecondary": "#FFFFFF", 
+    "onSurfaceSecondary": "#1A1A1A",
+    "surfaceTertiary": "#FFEFE5", 
+    "onSurfaceTertiary": "#FF5722",
+    "surfaceInverse": "#212121", 
+    "onSurfaceInverse": "#FFFFFF",
+    "brand": "#FF5722",
+    "brandPrimary": "#FF5722", 
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#FFC107", 
+    "onBrandSecondary": "#212121",
+    "brandTertiary": "#FFEFE5", 
+    "onBrandTertiary": "#FF5722",
+    "success": "#4CAF50", 
+    "onSuccess": "#FFFFFF",
+    "warning": "#FFC107", 
+    "onWarning": "#212121",
+    "error": "#E53935", 
+    "onError": "#FFFFFF",
+    "info": "#00BCD4", 
+    "onInfo": "#FFFFFF",
+    "border": "#E0E0E0", 
+    "borderStrong": "#BDBDBD",
+    "divider": "#EEEEEE"
+  },
+  "typography": {
+    "displayFontFamily": "Fredoka",
+    "textFontFamily": "Figtree",
+    "scale": { "sm": 12, "base": 14, "lg": 16, "xl": 20, "2xl": 24 }
+  },
+  "spacing": { 
+    "rule": "Generous touch targets and padding. Controlled asymmetry with playful overlaps.", 
+    "xs": 4, 
+    "sm": 8, 
+    "md": 12, 
+    "lg": 16, 
+    "xl": 24, 
+    "2xl": 32, 
+    "3xl": 48 
+  },
+  "radius_tokens": { "sm": 6, "md": 12, "lg": 20, "pill": 999 },
+  "shadow_tier": "2",
+  "navigation": "stack_only",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": "true",
+    "do's": ["Floating Action Buttons with brandTertiary tint", "Sticky bottom checkout button containers"],
+    "dont's": ["Body content", "Form inputs", "Dense lists"]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Welcome",
+      "purpose": "Immersive landing screen to hook the user and funnel them into the shop.",
+      "states": { "loading": "Centered spinner", "empty": "N/A", "error": "N/A" },
+      "layout": "Full-bleed background image with a vertical gradient scrim (transparent to 80% surfaceInverse at bottom). Large, playful display title 'G Pokeshop' in the bottom 40%. A prominent pill-shaped 'Buy a Card' button sticky above the safe area."
+    },
+    {
+      "name": "CategorySelection",
+      "purpose": "Browse cards by type (Trainer, Pokemon, Energy, Other).",
+      "states": { "loading": "Skeleton grids", "empty": "Illustration of an empty box with 'No categories found.'", "error": "Error message with a retry button" },
+      "layout": "Header with title 'Categories' and an Admin unlock icon in the corner. 2-column grid of large square cards. Each category card has an image (Pokemon, Trainer, Energy), a soft brandTertiary background, and bold centered text. Chunky borders or shadow 2."
+    },
+    {
+      "name": "CardList",
+      "purpose": "Display all available cards within the chosen category.",
+      "states": { "loading": "Skeleton product cards", "empty": "Illustration of a missing card with 'No cards here yet.'", "error": "Error message with a retry button" },
+      "layout": "Sticky header with category name. 2-column grid. Each product card has a prominent image, card name, price tag in brandPrimary, and a small 'Add to Cart' or 'Buy' icon button. Cards use surfaceSecondary with lg radius and subtle shadow."
+    },
+    {
+      "name": "Checkout",
+      "purpose": "Collect buyer details and finalize the order via WhatsApp.",
+      "states": { "loading": "Form disabled with spinner", "empty": "N/A", "error": "Validation errors on inputs" },
+      "layout": "Single column form inside a KeyboardAvoidingView. Labels above inputs. Fields: Name, Phone, Shipping Address, Quantity. A summary of the selected card at the top. 'Order via WhatsApp' primary CTA sticky at the bottom inside a glass container."
+    },
+    {
+      "name": "ThankYou",
+      "purpose": "Confirm the order has been initiated via WhatsApp.",
+      "states": { "loading": "N/A", "empty": "N/A", "error": "N/A" },
+      "layout": "Centered layout with a playful success illustration or icon, a large celebratory title, and a 'Back to Shop' secondary button. Very tactile and bouncy entrance animation."
+    },
+    {
+      "name": "AdminPanel",
+      "purpose": "Manage inventory and categories.",
+      "states": { "loading": "List skeleton", "empty": "Empty list with 'Add your first card' CTA", "error": "Login error or fetch error" },
+      "layout": "Password entry modal overlaying the screen initially. Once authenticated, a list view of all cards (image thumbnail, title, price) with edit/delete swipe actions. A floating action button (FAB) to add a new card."
+    }
+  ],
+  "images": {
+    "welcome_bg": {
+      "url": "https://images.unsplash.com/photo-1636391671086-6b4b776cd031",
+      "alt": "Pokemon cards collection scattered playfully"
+    },
+    "category_pokemon": {
+      "url": "https://images.pexels.com/photos/37743087/pexels-photo-37743087.png",
+      "alt": "Charizard Pokemon card"
+    },
+    "category_energy": {
+      "url": "https://images.unsplash.com/photo-1613771404784-3a5686aa2be3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2OTF8MHwxfHNlYXJjaHwxfHxwb2tlbW9uJTIwZW5lcmd5JTIwY2FyZHxlbnwwfHx8fDE3ODY2MjkyNjR8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Pokemon energy cards"
+    },
+    "category_trainer": {
+      "url": "https://images.unsplash.com/photo-1613771404721-1f92d799e49f?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzB8MHwxfHNlYXJjaHwxfHxwb2tlbW9uJTIwdHJhaW5lciUyMGNhcmR8ZW58MHx8fHwxNzg2NjI5MjY1fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Pokemon trainer cards"
+    },
+    "sample_card_pikachu": {
+      "url": "https://images.pexels.com/photos/12576960/pexels-photo-12576960.jpeg",
+      "alt": "Pikachu card"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Design an e-commerce flow specifically for 'G Pokeshop', utilizing a playful, tactile theme with an orange brand accent (#FF5722) and warm cream bases.",
+    "Slide 1 is the Welcome screen: full-bleed background image with a vertical gradient scrim (mandatory) and a sticky 'Buy a Card' CTA.",
+    "Slide 2 is Category Selection: 2-column grid of categories (Trainer, Pokemon, Energy, Other). Allow admin access from this screen via a subtle icon in the header.",
+    "Slide 3 is Card Listing: 2-column grid displaying card images, names, and prices.",
+    "Slide 4 is Checkout: standard form for Name, Phone, Shipping Address, and Quantity, with a 'Order via WhatsApp' button. Ensure it uses KeyboardAvoidingView and a sticky bottom CTA over a glass container.",
+    "Slide 5 is Thank You screen: playful success state with a 'Back to Shop' action.",
+    "Admin Panel must be password protected initially, and allow adding/editing/deleting cards with image uploads.",
+    "Ensure all interactive elements have minimum 44x44pt touch targets.",
+    "Apply Glassmorphism to the sticky checkout button container and FABs.",
+    "Implement loading, empty, and error states for the data screens (Card List, Admin Panel).",
+    "Avoid using blues or default AI-indigo everywhere; stick to the warm cream and orange palette."
+  ]
+}
