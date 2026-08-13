@@ -329,6 +329,26 @@ export default function Admin() {
     }
   };
 
+  // ---- Order status ----
+  const ORDER_FLOW = ["pending", "dikirim", "selesai"];
+  const STATUS_LABEL: Record<string, string> = { pending: "Pending", dikirim: "Dikirim", selesai: "Selesai" };
+  const STATUS_COLOR: Record<string, string> = { pending: colors.warning, dikirim: colors.info, selesai: colors.success };
+
+  const advanceStatus = async (order: any) => {
+    const current = order.status || "pending";
+    const idx = ORDER_FLOW.indexOf(current);
+    const next = ORDER_FLOW[(idx + 1) % ORDER_FLOW.length];
+    // optimistic
+    setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, status: next } : o)));
+    try {
+      await adminApi.updateOrderStatus(order.id, next);
+      show(`Status: ${STATUS_LABEL[next]}`, "success");
+    } catch (e: any) {
+      setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, status: current } : o)));
+      show(e.message || "Gagal ubah status", "error");
+    }
+  };
+
   // ---------- Render ----------
   if (checking) {
     return (
@@ -486,6 +506,18 @@ export default function Admin() {
                   ))}
                 </View>
                 {!!item.note && <Text style={styles.orderNote}>Catatan: {item.note}</Text>}
+                <View style={styles.orderStatusRow}>
+                  <View style={[styles.statusBadge, { backgroundColor: (STATUS_COLOR[item.status] || colors.warning) + "22" }]}>
+                    <View style={[styles.statusDot, { backgroundColor: STATUS_COLOR[item.status] || colors.warning }]} />
+                    <Text style={[styles.statusText, { color: STATUS_COLOR[item.status] || colors.warning }]}>
+                      {STATUS_LABEL[item.status] || "Pending"}
+                    </Text>
+                  </View>
+                  <Pressable testID={`order-status-${item.id}`} style={styles.statusBtn} onPress={() => advanceStatus(item)}>
+                    <Ionicons name="sync" size={14} color="#fff" />
+                    <Text style={styles.statusBtnText}>Ubah Status</Text>
+                  </Pressable>
+                </View>
                 <Text style={styles.orderDate}>{new Date(item.created_at).toLocaleString("id-ID")}</Text>
               </View>
             )}
@@ -723,6 +755,12 @@ const styles = StyleSheet.create({
   orderItems: { gap: 2, backgroundColor: colors.surfaceTertiary, borderRadius: radius.md, padding: spacing.md },
   orderItemText: { fontFamily: fonts.medium, fontSize: 13, color: colors.onSurface },
   orderNote: { fontFamily: fonts.regular, fontSize: 12, color: colors.muted, fontStyle: "italic" },
+  orderStatusRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: spacing.xs },
+  statusBadge: { flexDirection: "row", alignItems: "center", gap: spacing.xs, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: radius.pill },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
+  statusText: { fontFamily: fonts.semibold, fontSize: 12 },
+  statusBtn: { flexDirection: "row", alignItems: "center", gap: spacing.xs, backgroundColor: colors.surfaceInverse, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.pill },
+  statusBtnText: { color: "#fff", fontFamily: fonts.semibold, fontSize: 12 },
   orderDate: { fontFamily: fonts.regular, fontSize: 11, color: colors.muted },
   catImagePicker: { height: 120, borderRadius: radius.md, backgroundColor: colors.surfaceTertiary, borderWidth: 2, borderColor: colors.brandTertiary, borderStyle: "dashed", alignItems: "center", justifyContent: "center", overflow: "hidden" },
   catRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, padding: spacing.md, ...shadow.soft },

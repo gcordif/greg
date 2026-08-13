@@ -385,6 +385,24 @@ async def list_orders(_: bool = Depends(require_admin)):
     return [serialize(o) for o in orders]
 
 
+ORDER_STATUSES = ["pending", "dikirim", "selesai"]
+
+
+class OrderStatusUpdate(BaseModel):
+    status: str
+
+
+@api_router.put("/orders/{order_id}/status")
+async def update_order_status(order_id: str, body: OrderStatusUpdate, _: bool = Depends(require_admin)):
+    if body.status not in ORDER_STATUSES:
+        raise HTTPException(status_code=400, detail="Status tidak valid")
+    result = await db.orders.update_one({"_id": ObjectId(order_id)}, {"$set": {"status": body.status}})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan")
+    updated = await db.orders.find_one({"_id": ObjectId(order_id)})
+    return serialize(updated)
+
+
 # ------------------------------ Wiring -------------------------------------
 app.include_router(api_router)
 
