@@ -403,6 +403,93 @@ async def update_order_status(order_id: str, body: OrderStatusUpdate, _: bool = 
     return serialize(updated)
 
 
+# ------------------------------ Trades -------------------------------------
+TRADE_STATUSES = ["pending", "diterima", "ditolak", "selesai"]
+
+
+class TradeCreate(BaseModel):
+    buyer_name: str
+    buyer_phone: str
+    wanted_card_id: Optional[str] = None
+    wanted_card_name: str
+    offered_card_name: str
+    offered_card_category: Optional[str] = ""
+    offered_card_condition: Optional[str] = ""
+    offered_card_image_path: Optional[str] = None
+    note: Optional[str] = ""
+
+
+class TradeStatusUpdate(BaseModel):
+    status: str
+
+
+@api_router.post("/trade-upload")
+async def trade_upload(file: UploadFile = File(...)):
+    """Public upload for a buyer's offered-card photo (images only)."""
+    data = await file.read()
+    ext = (file.filename or "img.jpg").split(".")[-1].lower()
+    if ext not in ("jpg", "jpeg", "png", "webp", "gif"):
+        ext = "jpg"
+    path = f"{APP_NAME}/uploads/trades/{uuid.uuid4()}.{ext}"
+    content_type = file.content_type or "image/jpeg"
+    await run_in_threadpool(put_object, path, data, content_type)
+    return {"image_path": path, "image_url": public_image_url(path)}
+
+
+@api_router.post("/trades")
+async def create_trade(body: TradeCreate):
+    settings = await db.settings.find_one()
+    wa_number = normalize_wa(settings["whatsapp_number"] if settings else "081220587100")
+    store_name = settings.get("store_name", "G Pokeshop") if settings else "G Pokeshop"
+
+    trade_doc = body.dict()
+    trade_doc["created_at"] = now_iso()
+    trade_doc["status"] = "pending"
+    res = await db.trades.insert_one(trade_doc)
+
+    lines = [f"*Permintaan Tukar Kartu - {store_name}*", ""]
+    lines.append(f"Nama: {body.buyer_name}")
+    lines.append(f"No. HP: {body.buyer_phone}")
+    lines.append("")
+    lines.append(f"Kartu yang diinginkan: {body.wanted_card_name}")
+    lines.append(f"Kartu yang ditawarkan: {body.offered_card_name}")
+    if body.offered_card_category:
+        lines.append(f"Kategori: {body.offered_card_category}")
+    if body.offered_card_condition:
+        lines.append(f"Kondisi: {body.offered_card_condition}")
+    if body.offered_card_image_path:
+        lines.append("(Foto kartu terlampir di aplikasi)")
+    if body.note:
+        lines.append(f"Catatan: {body.note}")
+    message = "\n".join(lines)
+
+    wa_link = f"https://wa.me/{wa_number}?text={urllib.parse.quote(message)}"
+    return {"trade_id": str(res.inserted_id), "whatsapp_link": wa_link}
+
+
+@api_router.get("/trades")
+async def list_trades(_: bool = Depends(require_admin)):
+    trades = await db.trades.find().sort("created_at", -1).to_list(500)
+    return [resolve_trade_image(serialize(t)) for t in trades]
+
+
+def resolve_trade_image(t: dict):
+    if t.get("offered_card_image_path"):
+        t["offered_card_image_url"] = public_image_url(t["offered_card_image_path"])
+    return t
+
+
+@api_router.put("/trades/{trade_id}/status")
+async def update_trade_status(trade_id: str, body: TradeStatusUpdate, _: bool = Depends(require_admin)):
+    if body.status not in TRADE_STATUSES:
+        raise HTTPException(status_code=400, detail="Status tidak valid")
+    result = await db.trades.update_one({"_id": ObjectId(trade_id)}, {"$set": {"status": body.status}})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Permintaan tukar tidak ditemukan")
+    updated = await db.trades.find_one({"_id": ObjectId(trade_id)})
+    return resolve_trade_image(serialize(updated))
+
+
 # ------------------------------ Wiring -------------------------------------
 app.include_router(api_router)
 
